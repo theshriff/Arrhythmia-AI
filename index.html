@@ -266,7 +266,7 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
 
     try {
         const tensor = new ort.Tensor(
-            "float",
+            "float32",
             Float32Array.from(values),
             [1, 5]
         );
