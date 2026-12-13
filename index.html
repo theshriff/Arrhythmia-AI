@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CardioSense AI</title>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: Inter, sans-serif;
+    color: #edf5fa;
+    background:
+        radial-gradient(circle at 5% 0%, #12313b 0%, transparent 35%),
+        radial-gradient(circle at 95% 10%, #351b2c 0%, transparent 30%),
+        #080f1c;
+}
+
+.container {
+    max-width: 1000px;
+    margin: auto;
+    padding: 55px 22px;
+}
+
+.hero {
+    padding: 42px;
+    border-radius: 24px;
+    background: linear-gradient(120deg, #102d39, #152033, #281b31);
+    border: 1px solid #28505b;
+    margin-bottom: 28px;
+}
+
+.eyebrow {
+    color: #40dfca;
+    letter-spacing: 3px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+h1 {
+    font-size: clamp(30px, 5vw, 44px);
+    margin: 15px 0 10px;
+}
+
+.hero p { color: #a4b8c7; }
+
+.panel {
+    background: rgba(18, 31, 48, .9);
+    border: 1px solid rgba(130, 170, 190, .18);
+    border-radius: 20px;
+    padding: 30px;
+}
+
+.panel h2 { margin-top: 0; }
+
+.subtitle {
+    color: #91a8b8;
+    font-size: 13px;
+    margin-bottom: 28px;
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+}
+
+.field label {
+    display: block;
+    color: #b9cbd8;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 9px;
+}
+
+.field input {
+    width: 100%;
+    padding: 14px;
+    background: #0b1927;
+    color: white;
+    border: 1px solid #294457;
+    border-radius: 10px;
+    outline: none;
+    font-size: 15px;
+}
+
+.field input:focus { border-color: #40dfca; }
+
+button {
+    width: 100%;
+    margin-top: 28px;
+    padding: 16px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(100deg, #00bda9, #42dfca);
+    color: #07151c;
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .5;
+    cursor: wait;
+}
+
+.result {
+    display: none;
+    margin-top: 24px;
+    padding: 25px;
+    border-radius: 16px;
+    text-align: center;
+}
+
+.positive {
+    display: block;
+    background: #351c2b;
+    border: 1px solid #e85d78;
+}
+
+.negative {
+    display: block;
+    background: #102f31;
+    border: 1px solid #32cdbb;
+}
+
+#error {
+    color: #ff8293;
+    margin-top: 15px;
+    font-size: 13px;
+}
+
+.footer {
+    text-align: center;
+    color: #718797;
+    font-size: 11px;
+    margin-top: 35px;
+}
+
+@media(max-width:600px) {
+    .fields { grid-template-columns: 1fr; }
+    .hero { padding: 28px; }
+    .panel { padding: 22px; }
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <header class="hero">
+        <div class="eyebrow">CARDIOVASCULAR INTELLIGENCE</div>
+        <h1>♥ CardioSense AI</h1>
+        <p>Machine Learning Powered Arrhythmia Prediction</p>
+    </header>
+
+    <section class="panel">
+        <h2>Patient Analysis</h2>
+        <p class="subtitle">
+            Enter the five selected features to generate a model prediction.
+        </p>
+
+        <form id="predictionForm">
+            <div class="fields">
+
+                <div class="field">
+                    <label for="t_wave_inversion">T-Wave Inversion</label>
+                    <input id="t_wave_inversion" type="number" step="any" required>
+                </div>
+
+                <div class="field">
+                    <label for="qt_interval">QT Interval</label>
+                    <input id="qt_interval" type="number" step="any" required>
+                </div>
+
+                <div class="field">
+                    <label for="lf_hf_ratio">LF / HF Ratio</label>
+                    <input id="lf_hf_ratio" type="number" step="any" required>
+                </div>
+
+                <div class="field">
+                    <label for="p_wave_amplitude">P-Wave Amplitude</label>
+                    <input id="p_wave_amplitude" type="number" step="any" required>
+                </div>
+
+                <div class="field">
+                    <label for="hemoglobin">Hemoglobin</label>
+                    <input id="hemoglobin" type="number" step="any" required>
+                </div>
+
+            </div>
+
+            <button id="analyzeButton" type="submit">
+                ♥ ANALYZE HEART RHYTHM
+            </button>
+        </form>
+
+        <div id="error"></div>
+        <div id="result" class="result"></div>
+    </section>
+
+    <div class="footer">
+        CARDIOSENSE AI · MACHINE LEARNING RESEARCH PROJECT · 2026
+        <p>Research prototype only. Not intended for medical diagnosis.</p>
+    </div>
+
+</div>
+
+<script>
+const FEATURE_ORDER = [
+    "t_wave_inversion",
+    "qt_interval",
+    "lf_hf_ratio",
+    "p_wave_amplitude",
+    "hemoglobin"
+];
+
+let session = null;
+
+async function loadModel() {
+    try {
+        session = await ort.InferenceSession.create("./model.onnx");
+        console.log("ONNX model loaded successfully");
+    } catch (error) {
+        document.getElementById("error").textContent =
+            "Could not load the AI model. Please refresh the page.";
+        console.error(error);
+    }
+}
+
+document.getElementById("predictionForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const errorBox = document.getElementById("error");
+    const resultBox = document.getElementById("result");
+    const button = document.getElementById("analyzeButton");
+
+    errorBox.textContent = "";
+    resultBox.className = "result";
+    resultBox.style.display = "none";
+
+    if (!session) {
+        errorBox.textContent = "The model is not ready yet. Please wait and try again.";
+        return;
+    }
+
+    const values = FEATURE_ORDER.map(name =>
+        Number(document.getElementById(name).value)
+    );
+
+    if (!values.every(Number.isFinite)) {
+        errorBox.textContent = "Please enter valid numeric values.";
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "ANALYZING...";
+
+    try {
+        const tensor = new ort.Tensor(
+            "float",
+            Float32Array.from(values),
+            [1, 5]
+        );
+
+        const inputName = session.inputNames[0];
+        const outputs = await session.run({ [inputName]: tensor });
+
+        const labelName = session.outputNames[0];
+        const prediction = Number(outputs[labelName].data[0]);
+
+        if (prediction === 1) {
+            resultBox.className = "result positive";
+            resultBox.innerHTML = `
+                <h2 style="color:#ff7186">Arrhythmia Detected</h2>
+                <p style="color:#d2b4be">Model prediction: Class 1</p>
+            `;
+        } else {
+            resultBox.className = "result negative";
+            resultBox.innerHTML = `
+                <h2 style="color:#42dfca">No Arrhythmia Detected</h2>
+                <p style="color:#a7d2ca">Model prediction: Class 0</p>
+            `;
+        }
+
+        resultBox.style.display = "block";
+
+    } catch (error) {
+        errorBox.textContent = "Prediction failed. Check the browser console.";
+        console.error(error);
+    } finally {
+        button.disabled = false;
+        button.textContent = "♥ ANALYZE HEART RHYTHM";
+    }
+});
+
+loadModel();
+</script>
+</body>
+</html>
