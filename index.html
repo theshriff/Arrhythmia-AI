@@ -214,6 +214,7 @@ button:disabled {
 
 </div>
 
+
 <script>
 const FEATURE_ORDER = [
     "t_wave_inversion",
@@ -229,10 +230,12 @@ async function loadModel() {
     try {
         session = await ort.InferenceSession.create("./model.onnx");
         console.log("ONNX model loaded successfully");
+        console.log("Input names:", session.inputNames);
+        console.log("Output names:", session.outputNames);
     } catch (error) {
         document.getElementById("error").textContent =
             "Could not load the AI model. Please refresh the page.";
-        console.error(error);
+        console.error("Model loading error:", error);
     }
 }
 
@@ -272,10 +275,17 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
         );
 
         const inputName = session.inputNames[0];
-        const outputs = await session.run({ [inputName]: tensor });
-
         const labelName = session.outputNames[0];
+
+        // Request only the prediction label, not the ZipMap output.
+        const outputs = await session.run(
+            { [inputName]: tensor },
+            [labelName]
+        );
+
         const prediction = Number(outputs[labelName].data[0]);
+
+        console.log("Prediction:", prediction);
 
         if (prediction === 1) {
             resultBox.className = "result positive";
@@ -283,19 +293,21 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
                 <h2 style="color:#ff7186">Arrhythmia Detected</h2>
                 <p style="color:#d2b4be">Model prediction: Class 1</p>
             `;
-        } else {
+        } else if (prediction === 0) {
             resultBox.className = "result negative";
             resultBox.innerHTML = `
                 <h2 style="color:#42dfca">No Arrhythmia Detected</h2>
                 <p style="color:#a7d2ca">Model prediction: Class 0</p>
             `;
+        } else {
+            throw new Error("Unexpected prediction label: " + prediction);
         }
 
         resultBox.style.display = "block";
 
     } catch (error) {
         errorBox.textContent = "Prediction failed. Check the browser console.";
-        console.error(error);
+        console.error("Prediction error:", error);
     } finally {
         button.disabled = false;
         button.textContent = "♥ ANALYZE HEART RHYTHM";
@@ -304,5 +316,6 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
 
 loadModel();
 </script>
+
 </body>
 </html>
