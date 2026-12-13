@@ -215,6 +215,7 @@ button:disabled {
 </div>
 
 
+
 <script>
 const FEATURE_ORDER = [
     "t_wave_inversion",
@@ -228,14 +229,22 @@ let session = null;
 
 async function loadModel() {
     try {
-        session = await ort.InferenceSession.create("./model.onnx");
-        console.log("ONNX model loaded successfully");
-        console.log("Input names:", session.inputNames);
-        console.log("Output names:", session.outputNames);
+        // Configure ONNX Runtime WASM files
+        ort.env.wasm.wasmPaths =
+            "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/";
+
+        session = await ort.InferenceSession.create("./model.onnx", {
+            executionProviders: ["wasm"]
+        });
+
+        console.log("MODEL READY!");
+        console.log("Inputs:", session.inputNames);
+        console.log("Outputs:", session.outputNames);
+
     } catch (error) {
+        console.error("MODEL LOADING ERROR:", error);
         document.getElementById("error").textContent =
             "Could not load the AI model. Please refresh the page.";
-        console.error("Model loading error:", error);
     }
 }
 
@@ -275,15 +284,14 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
         );
 
         const inputName = session.inputNames[0];
-        const labelName = session.outputNames[0];
 
-        // Request only the prediction label, not the ZipMap output.
+        // Request only the label output
         const outputs = await session.run(
             { [inputName]: tensor },
-            [labelName]
+            ["output_label"]
         );
 
-        const prediction = Number(outputs[labelName].data[0]);
+        const prediction = Number(outputs.output_label.data[0]);
 
         console.log("Prediction:", prediction);
 
@@ -300,14 +308,14 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
                 <p style="color:#a7d2ca">Model prediction: Class 0</p>
             `;
         } else {
-            throw new Error("Unexpected prediction label: " + prediction);
+            throw new Error("Unexpected prediction: " + prediction);
         }
 
         resultBox.style.display = "block";
 
     } catch (error) {
         errorBox.textContent = "Prediction failed. Check the browser console.";
-        console.error("Prediction error:", error);
+        console.error("PREDICTION ERROR:", error);
     } finally {
         button.disabled = false;
         button.textContent = "♥ ANALYZE HEART RHYTHM";
@@ -316,6 +324,7 @@ document.getElementById("predictionForm").addEventListener("submit", async (even
 
 loadModel();
 </script>
+
 
 </body>
 </html>
